@@ -37,8 +37,8 @@ def upload_receipt(current_user):
     os.makedirs(current_app.config['UPLOAD_FOLDER'], exist_ok=True)
     file.save(upload_path)
 
-    # Perform OCR
-    ocr_result = parse_receipt_image(upload_path)
+    # Perform Multi-Tier OCR with User Context
+    ocr_result = parse_receipt_image(upload_path, user_id=current_user.id)
 
     if not ocr_result.get('success'):
         return jsonify(ocr_result), 400
@@ -66,6 +66,16 @@ def upload_receipt(current_user):
 
     res = receipt.to_dict()
     res['payment_mode'] = ocr_result.get('payment_mode', 'Card')
+    res['items'] = ocr_result.get('items', [])
+    res['subtotal'] = ocr_result.get('subtotal')
+    res['tax'] = ocr_result.get('tax')
+    res['discount'] = ocr_result.get('discount')
+    res['confidence'] = ocr_result.get('confidence', 0.85)
+    res['provider_used'] = ocr_result.get('provider_used')
+    res['uncertain_amount'] = ocr_result.get('uncertain_amount', False)
+    res['warnings'] = ocr_result.get('warnings', [])
+    res['duplicate_detected'] = ocr_result.get('duplicate_detected', False)
+
     return jsonify({
         'message': 'Receipt uploaded and scanned successfully!',
         'receipt': res
@@ -83,7 +93,12 @@ def confirm_receipt(current_user):
     category = data.get('category', 'Others')
     merchant = data.get('merchant_name', 'Retail Store')
     payment_mode = data.get('payment_mode', 'Card')
-    notes = data.get('notes', f"Scanned Receipt: {merchant}")
+    items = data.get('items', [])
+    default_note = f"Scanned: {merchant}"
+    if items:
+        item_names = ", ".join([f"{it.get('name')} x{it.get('quantity', 1)}" for it in items[:3]])
+        default_note = f"{merchant}: {item_names}"[:250]
+    notes = data.get('notes') or default_note
 
     if not date_str or amount is None:
         return jsonify({'error': 'Date and amount are required.'}), 400

@@ -3,16 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import {
   UploadCloud,
-  FileText,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
-  ArrowRight,
   Sparkles,
-  DollarSign,
-  Calendar,
-  Tag,
-  Building
+  Plus,
+  Trash2,
+  Cpu,
+  ShieldAlert
 } from 'lucide-react';
 
 const ReceiptScanner = () => {
@@ -29,6 +27,7 @@ const ReceiptScanner = () => {
   const [category, setCategory] = useState('Food');
   const [paymentMode, setPaymentMode] = useState('Card');
   const [notes, setNotes] = useState('');
+  const [items, setItems] = useState([]);
 
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -42,6 +41,7 @@ const ReceiptScanner = () => {
       setOcrResponse(null);
       setError('');
       setSavedSuccess(false);
+      setItems([]);
     }
   };
 
@@ -67,13 +67,33 @@ const ReceiptScanner = () => {
       setDate(data.extracted_date || new Date().toISOString().split('T')[0]);
       setCategory(data.extracted_category || 'Food');
       setPaymentMode(data.payment_mode || 'Card');
-      setNotes(`Scanned receipt: ${data.merchant_name}`);
+      setNotes(`Scanned receipt: ${data.merchant_name || 'Retail Store'}`);
+      setItems(data.items || []);
 
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to scan receipt image.');
     } finally {
       setScanning(false);
     }
+  };
+
+  const handleItemChange = (index, field, value) => {
+    const updated = [...items];
+    updated[index][field] = value;
+    if (field === 'price' || field === 'quantity') {
+      const q = parseFloat(updated[index].quantity) || 1;
+      const p = parseFloat(updated[index].price) || 0;
+      updated[index].total = Math.round(q * p * 100) / 100;
+    }
+    setItems(updated);
+  };
+
+  const handleAddItem = () => {
+    setItems([...items, { name: 'New Item', quantity: 1, price: 0, total: 0 }]);
+  };
+
+  const handleDeleteItem = (index) => {
+    setItems(items.filter((_, i) => i !== index));
   };
 
   const handleConfirmAndSave = async (e) => {
@@ -87,7 +107,8 @@ const ReceiptScanner = () => {
         date: date,
         category: category,
         payment_mode: paymentMode,
-        notes: notes
+        notes: notes,
+        items: items
       });
 
       setSavedSuccess(true);
@@ -102,12 +123,19 @@ const ReceiptScanner = () => {
     }
   };
 
+  const getProviderLabel = (provider) => {
+    if (provider === 'gemini_vision') return { label: 'Gemini Vision (Primary)', color: '#60a5fa' };
+    if (provider === 'openai_vision') return { label: 'OpenAI Vision (Fallback)', color: '#34d399' };
+    if (provider === 'tesseract_ocr') return { label: 'Tesseract OCR (Local Fallback)', color: '#f59e0b' };
+    return { label: 'AI OCR Engine', color: '#94a3b8' };
+  };
+
   return (
     <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <div>
-        <h2 style={{ fontSize: '1.5rem' }}>Receipt Scanner & Tesseract OCR</h2>
+        <h2 style={{ fontSize: '1.5rem' }}>Receipt Scanner & AI OCR</h2>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          Automated receipt parsing powered by Pillow preprocessing & Tesseract OCR engine
+          High-accuracy receipt extraction powered by Gemini Vision with OpenAI & Tesseract fallback
         </p>
       </div>
 
@@ -162,7 +190,7 @@ const ReceiptScanner = () => {
                   {scanning ? (
                     <>
                       <RefreshCw size={16} className="animate-spin" />
-                      <span>Running Tesseract OCR...</span>
+                      <span>Analyzing with AI Vision...</span>
                     </>
                   ) : (
                     <>
@@ -195,10 +223,73 @@ const ReceiptScanner = () => {
         {/* OCR Result Review & Edit Form */}
         {ocrResponse && (
           <div className="glass-card animate-fade-in" style={{ padding: '2rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
-              <CheckCircle2 color="#34d399" size={22} />
-              <h3 style={{ fontSize: '1.2rem' }}>Review Extracted Receipt Details</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <CheckCircle2 color="#34d399" size={22} />
+                <h3 style={{ fontSize: '1.2rem' }}>Review Extracted Receipt Details</h3>
+              </div>
+
+              {/* Provider & Confidence Badge */}
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                {ocrResponse.provider_used && (
+                  <span style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    fontSize: '0.75rem',
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: '12px',
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid var(--border-color)',
+                    color: getProviderLabel(ocrResponse.provider_used).color,
+                    fontWeight: 600
+                  }}>
+                    <Cpu size={12} />
+                    {getProviderLabel(ocrResponse.provider_used).label}
+                  </span>
+                )}
+                {ocrResponse.confidence && (
+                  <span style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.2rem',
+                    fontSize: '0.75rem',
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: '12px',
+                    background: ocrResponse.confidence >= 0.8 ? 'rgba(52, 211, 153, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                    color: ocrResponse.confidence >= 0.8 ? '#34d399' : '#fbbf24',
+                    border: '1px solid var(--border-color)',
+                    fontWeight: 600
+                  }}>
+                    <span>{Math.round(ocrResponse.confidence * 100)}% Confidence</span>
+                  </span>
+                )}
+              </div>
             </div>
+
+            {/* Warnings & Duplicate Alerts */}
+            {ocrResponse.warnings && ocrResponse.warnings.length > 0 && (
+              <div style={{
+                marginBottom: '1rem',
+                backgroundColor: ocrResponse.duplicate_detected ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                border: `1px solid ${ocrResponse.duplicate_detected ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
+                color: ocrResponse.duplicate_detected ? '#fca5a5' : '#fcd34d',
+                padding: '0.75rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: '0.8rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.3rem'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600 }}>
+                  <ShieldAlert size={14} />
+                  <span>Validation Notices</span>
+                </div>
+                {ocrResponse.warnings.map((w, wIdx) => (
+                  <div key={wIdx}>• {w}</div>
+                ))}
+              </div>
+            )}
 
             <form onSubmit={handleConfirmAndSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
@@ -217,7 +308,7 @@ const ReceiptScanner = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>
-                    EXTRACTED AMOUNT (₹)
+                    TOTAL AMOUNT (₹)
                   </label>
                   <input
                     type="number"
@@ -249,12 +340,14 @@ const ReceiptScanner = () => {
                   </label>
                   <select value={category} onChange={(e) => setCategory(e.target.value)} className="form-select">
                     <option value="Food">Food</option>
-                    <option value="Rent">Rent</option>
-                    <option value="Utilities">Utilities</option>
+                    <option value="Groceries">Groceries</option>
+                    <option value="Transportation">Transportation</option>
                     <option value="Shopping">Shopping</option>
                     <option value="Healthcare">Healthcare</option>
-                    <option value="Transportation">Transportation</option>
                     <option value="Entertainment">Entertainment</option>
+                    <option value="Education">Education</option>
+                    <option value="Utilities">Utilities</option>
+                    <option value="Travel">Travel</option>
                     <option value="Others">Others</option>
                   </select>
                 </div>
@@ -266,9 +359,89 @@ const ReceiptScanner = () => {
                     <option value="Card">Card</option>
                     <option value="UPI">UPI</option>
                     <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="NetBanking">NetBanking</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Item-level Details & Editing Table */}
+              <div style={{ marginTop: '0.5rem', background: 'rgba(15, 23, 42, 0.6)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                    Itemized Receipt Breakdown ({items.length} items)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      border: '1px solid var(--border-color)',
+                      color: 'var(--primary)',
+                      fontSize: '0.75rem',
+                      padding: '0.2rem 0.5rem',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem'
+                    }}
+                  >
+                    <Plus size={12} />
+                    Add Item
+                  </button>
+                </div>
+
+                {items.length === 0 ? (
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', fontStyle: 'italic' }}>
+                    No line items detected on receipt. Click "+ Add Item" if you wish to record individual purchases.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '180px', overflowY: 'auto' }}>
+                    {items.map((item, idx) => (
+                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          placeholder="Item name"
+                          value={item.name}
+                          onChange={(e) => handleItemChange(idx, 'name', e.target.value)}
+                          className="form-input"
+                          style={{ fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+                        />
+                        <input
+                          type="number"
+                          placeholder="Qty"
+                          step="0.1"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                          className="form-input"
+                          style={{ fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+                        />
+                        <input
+                          type="number"
+                          placeholder="Price"
+                          step="0.01"
+                          value={item.price}
+                          onChange={(e) => handleItemChange(idx, 'price', e.target.value)}
+                          className="form-input"
+                          style={{ fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(idx)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#ef4444',
+                            cursor: 'pointer',
+                            padding: '0.3rem'
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -286,7 +459,7 @@ const ReceiptScanner = () => {
               {/* Raw OCR Text Drawer */}
               <details style={{ marginTop: '0.5rem', background: 'rgba(15, 22, 38, 0.8)', padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
                 <summary style={{ cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                  View Raw Tesseract OCR Output
+                  View Raw Transcribed Text
                 </summary>
                 <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.5rem', maxHeight: '120px', overflowY: 'auto' }}>
                   {ocrResponse.raw_text || 'No text extracted'}

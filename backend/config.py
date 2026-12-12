@@ -1,5 +1,10 @@
 import os
 from datetime import timedelta
+from dotenv import load_dotenv
+
+env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
+if os.path.exists(env_path):
+    load_dotenv(env_path)
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'finai_super_secret_jwt_key_2026_production_secure_key_64_bytes')
@@ -18,10 +23,14 @@ class Config:
     UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads')
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload limit
     
-    # LLM & RAG settings
-    LLM_API_KEY = os.environ.get('LLM_API_KEY', '')
-    LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'gemini') # gemini / openai / custom
-    LLM_MODEL = os.environ.get('LLM_MODEL', 'gemini-1.5-flash')
+    # LLM & AI Provider settings
+    GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY') or os.environ.get('LLM_API_KEY', '')
+    GEMINI_MODEL = os.environ.get('GEMINI_MODEL') or os.environ.get('LLM_MODEL', 'gemini-1.5-flash')
+    OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+    OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+    LLM_API_KEY = GEMINI_API_KEY
+    LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'gemini')
+    LLM_MODEL = GEMINI_MODEL
     
     # Model storage path
     MODEL_DIR = os.environ.get(

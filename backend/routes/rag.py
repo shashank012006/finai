@@ -35,6 +35,8 @@ def rag_query(current_user):
     api_key = current_app.config.get('LLM_API_KEY', '')
     provider = current_app.config.get('LLM_PROVIDER', 'gemini')
 
+    conversation_history = data.get('conversation_history', [])
+
     rag_response = query_rag_assistant(
         user=current_user,
         query_text=query_text,
@@ -42,11 +44,21 @@ def rag_query(current_user):
         analytics_summary=analytics_summary,
         forecast_data=forecast_data,
         api_key=api_key,
-        provider=provider
+        provider=provider,
+        conversation_history=conversation_history
     )
 
     return jsonify({
         'query': query_text,
         'answer': rag_response['answer'],
-        'retrieved_context': rag_response['retrieved_context']
+        'retrieved_context': rag_response.get('retrieved_context', []),
+        'verified_facts': rag_response.get('verified_facts', ''),
+        'provider_used': rag_response.get('provider_used', 'gemini'),
+        'model_used': rag_response.get('model_used'),
+        'financial_data': rag_response.get('financial_data'),
+        'intent': rag_response.get('intent'),
+        'period_label': rag_response.get('period_label'),
+        'suggested_followups': rag_response.get('suggested_followups', []),
+        'direct_sql_answer': rag_response.get('direct_sql_answer'),
+        'query_plan': rag_response.get('query_plan')
     }), 200
